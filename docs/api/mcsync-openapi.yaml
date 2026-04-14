@@ -1,0 +1,297 @@
+openapi: 3.0.3
+info:
+  title: MSync Integration API
+  description: |
+    Contratos de integracao entre a operacao agents_dsj e o MSync.
+    Inclui endpoints de leitura (prioridade 1), webhooks e APIs de escrita (prioridade 2).
+    Fonte: /docs/SPEC.md secao 5.
+  version: 0.1.0
+
+servers:
+  - url: https://msync.example.com
+    description: Producao
+  - url: http://localhost:4000
+    description: Mock local
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Leitura
+    description: Endpoints GET prioridade 1
+  - name: Webhooks
+    description: Callbacks enviados para o backend agents_dsj
+  - name: Escrita
+    description: Endpoints PUT/POST prioridade 2 (passam por gate humano)
+
+paths:
+  /api/orders:
+    get:
+      tags: [Leitura]
+      summary: Lista pedidos no intervalo
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Lista de pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+
+  /api/chargebacks:
+    get:
+      tags: [Leitura]
+      summary: Lista chargebacks no intervalo
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Lista de chargebacks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chargebacks:
+                    type: array
+                    items: { $ref: '#/components/schemas/Chargeback' }
+
+  /api/tracking:
+    get:
+      tags: [Leitura]
+      summary: Eventos do funil para um pedido
+      parameters:
+        - { name: order_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Funil do pedido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tracking' }
+
+  /api/refunds:
+    get:
+      tags: [Leitura]
+      summary: Lista reembolsos no intervalo
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Lista de reembolsos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  refunds:
+                    type: array
+                    items: { $ref: '#/components/schemas/Refund' }
+
+  /api/products:
+    get:
+      tags: [Leitura]
+      summary: Catalogo de produtos
+      responses:
+        '200':
+          description: Produtos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  products:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+
+  /api/products/import:
+    post:
+      tags: [Escrita]
+      summary: Importar produto a partir de URL (gate humano obrigatorio)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_url]
+              properties:
+                source_url: { type: string }
+                auto_config: { type: boolean, default: true }
+      responses:
+        '202': { description: Importacao enfileirada }
+
+  /api/storefront/page:
+    put:
+      tags: [Escrita]
+      summary: Atualizar pagina da storefront
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, blocks_json, store_type]
+              properties:
+                product_id: { type: string }
+                blocks_json: { type: object }
+                store_type: { type: string, enum: [vitrine, checkout] }
+      responses:
+        '200': { description: Pagina atualizada }
+
+  /api/cart/config:
+    put:
+      tags: [Escrita]
+      summary: Configurar order bump e upsell
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id]
+              properties:
+                product_id: { type: string }
+                order_bump: { type: object }
+                upsell: { type: object }
+      responses:
+        '200': { description: Configurado }
+
+  /api/anti-chargeback:
+    put:
+      tags: [Escrita]
+      summary: Atualizar sequencia anti-chargeback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, email_sequence_json]
+              properties:
+                product_id: { type: string }
+                email_sequence_json: { type: object }
+      responses:
+        '200': { description: Sequencia atualizada }
+
+  # Webhooks enviados PELO MSync PARA o backend agents_dsj
+  /webhooks/on-order:
+    post:
+      tags: [Webhooks]
+      summary: Webhook de novo pedido (enviado para {{n8n_webhook_url}}/on-order)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                order_id: { type: string }
+                product: { type: string }
+                amount: { type: number }
+                customer: { type: object }
+      responses:
+        '202': { description: Recebido }
+
+  /webhooks/on-chargeback:
+    post:
+      tags: [Webhooks]
+      summary: Webhook de chargeback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                chargeback_id: { type: string }
+                order_id: { type: string }
+                amount: { type: number }
+                reason: { type: string }
+      responses:
+        '202': { description: Recebido }
+
+  /webhooks/on-refund:
+    post:
+      tags: [Webhooks]
+      summary: Webhook de reembolso
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refund_id: { type: string }
+                order_id: { type: string }
+                amount: { type: number }
+                reason: { type: string }
+      responses:
+        '202': { description: Recebido }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    Order:
+      type: object
+      properties:
+        id: { type: string }
+        product: { type: string }
+        amount: { type: number }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        customer_id: { type: string }
+
+    Chargeback:
+      type: object
+      properties:
+        id: { type: string }
+        order_id: { type: string }
+        amount: { type: number }
+        reason: { type: string }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Refund:
+      type: object
+      properties:
+        id: { type: string }
+        order_id: { type: string }
+        amount: { type: number }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Tracking:
+      type: object
+      properties:
+        funnel:
+          type: object
+          properties:
+            ad_click: { type: string, format: date-time, nullable: true }
+            vitrine_view: { type: string, format: date-time, nullable: true }
+            add_to_cart: { type: string, format: date-time, nullable: true }
+            checkout_start: { type: string, format: date-time, nullable: true }
+            purchase: { type: string, format: date-time, nullable: true }
+
+    Product:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        cost: { type: number }
+        stock: { type: integer }
+        supplier: { type: string }
+        variants:
+          type: array
+          items: { type: object }

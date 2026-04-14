@@ -1,0 +1,162 @@
+{
+  "name": "Mineracao - Fase 1",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 6 }]
+        }
+      },
+      "id": "cron-6h",
+      "name": "Cron 6h",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/ads_archive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "access_token", "value": "={{ $env.META_AD_LIBRARY_TOKEN }}" },
+            { "name": "ad_reached_countries", "value": "BR" },
+            { "name": "ad_active_status", "value": "ACTIVE" },
+            { "name": "fields", "value": "id,page_name,ad_creative_body,ad_snapshot_url,ad_delivery_start_time,impressions" }
+          ]
+        }
+      },
+      "id": "http-meta-ad-library",
+      "name": "Meta Ad Library",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://api.minea.com/v1/ads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "http-minea",
+      "name": "Minea (scraping)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 340]
+    },
+    {
+      "parameters": {
+        "url": "https://trends.google.com/trends/api/dailytrends",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "geo", "value": "BR" },
+            { "name": "hl", "value": "pt-BR" }
+          ]
+        }
+      },
+      "id": "http-google-trends",
+      "name": "Google Trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 480]
+    },
+    {
+      "parameters": {},
+      "id": "merge-sources",
+      "name": "Merge Fontes",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [700, 340]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "model", "value": "claude-sonnet-4-6" },
+            { "name": "max_tokens", "value": 4096 },
+            { "name": "messages", "value": "={{ [{ role: 'user', content: 'Analise estes produtos minerados e gere viability_score (0-100) + recommendation para cada. Produtos: ' + JSON.stringify($json) }] }}" }
+          ]
+        }
+      },
+      "id": "claude-analise",
+      "name": "Claude - Analise Viabilidade",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [920, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "score-filter",
+              "leftValue": "={{ $json.viability_score }}",
+              "rightValue": 65,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "filter-score",
+      "name": "Filtro score >= 65",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1140, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/webhooks/mining",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "phase", "value": "mineracao" },
+            { "name": "products", "value": "={{ $json }}" }
+          ]
+        }
+      },
+      "id": "webhook-dashboard",
+      "name": "Notifica Dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1360, 280]
+    }
+  ],
+  "connections": {
+    "Cron 6h": {
+      "main": [[
+        { "node": "Meta Ad Library", "type": "main", "index": 0 },
+        { "node": "Minea (scraping)", "type": "main", "index": 0 },
+        { "node": "Google Trends", "type": "main", "index": 0 }
+      ]]
+    },
+    "Meta Ad Library": { "main": [[{ "node": "Merge Fontes", "type": "main", "index": 0 }]] },
+    "Minea (scraping)": { "main": [[{ "node": "Merge Fontes", "type": "main", "index": 1 }]] },
+    "Google Trends": { "main": [[{ "node": "Merge Fontes", "type": "main", "index": 2 }]] },
+    "Merge Fontes": { "main": [[{ "node": "Claude - Analise Viabilidade", "type": "main", "index": 0 }]] },
+    "Claude - Analise Viabilidade": { "main": [[{ "node": "Filtro score >= 65", "type": "main", "index": 0 }]] },
+    "Filtro score >= 65": { "main": [[{ "node": "Notifica Dashboard", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["fase-1", "mineracao"],
+  "versionId": "1"
+}

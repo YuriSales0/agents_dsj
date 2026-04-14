@@ -1,0 +1,260 @@
+{
+  "name": "Hipotese - Fase 2",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hipotese-start",
+        "responseMode": "lastNode"
+      },
+      "id": "webhook-start",
+      "name": "Webhook Start",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 4096, messages: [{ role: 'user', content: $json.prompt_proposta_valor }] } }}"
+      },
+      "id": "claude-proposta",
+      "name": "2.1 Claude - Proposta de Valor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/approval",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { flow: 'hipotese', decision_key: 'proposta_valor', role_required: 'head_mkt', product: $json.product, ai_output: $json.content } }}"
+      },
+      "id": "approval-proposta",
+      "name": "Gate Head Mkt (proposta)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [640, 400]
+    },
+    {
+      "parameters": { "resume": "webhook", "options": {} },
+      "id": "wait-proposta",
+      "name": "Espera aprovacao proposta",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [860, 400],
+      "webhookId": "await-proposta-valor"
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 6000, messages: [{ role: 'user', content: $json.prompt_pagina_vitrine }] } }}"
+      },
+      "id": "claude-pagina-vitrine",
+      "name": "2.2 Claude - Pagina Vitrine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1080, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 6000, messages: [{ role: 'user', content: $json.prompt_pagina_checkout }] } }}"
+      },
+      "id": "claude-pagina-checkout",
+      "name": "2.2 Claude - Pagina Checkout",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1080, 480]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 2000, messages: [{ role: 'user', content: $json.prompt_precificacao }] } }}"
+      },
+      "id": "claude-preco",
+      "name": "2.3 Claude - Precificacao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1300, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/approval",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { flow: 'hipotese', decision_key: 'pagina_produto', role_required: 'head_ops', product: $json.product, ai_output: { vitrine: $('2.2 Claude - Pagina Vitrine').item.json, checkout: $('2.2 Claude - Pagina Checkout').item.json, precificacao: $('2.3 Claude - Precificacao').item.json } } }}"
+      },
+      "id": "approval-pagina",
+      "name": "Gate Head Ops (pagina+preco)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1520, 400]
+    },
+    {
+      "parameters": { "resume": "webhook", "options": {} },
+      "id": "wait-pagina",
+      "name": "Espera aprovacao pagina",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1740, 400],
+      "webhookId": "await-pagina"
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 4000, messages: [{ role: 'user', content: $json.prompt_funil }] } }}"
+      },
+      "id": "claude-funil",
+      "name": "2.4 Claude - Funil",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1960, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 4000, messages: [{ role: 'user', content: $json.prompt_coerencia }] } }}"
+      },
+      "id": "claude-coerencia",
+      "name": "2.5 Claude - Coerencia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2180, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "score-gte-80",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 80,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-coerencia-ok",
+      "name": "Coerencia >= 80?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2400, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SHOPIFY_API_URL }}/admin/api/2024-01/products.json",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { product: $json.shopify_payload } }}"
+      },
+      "id": "shopify-publish",
+      "name": "Shopify - Publicar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2620, 320]
+    }
+  ],
+  "connections": {
+    "Webhook Start": { "main": [[{ "node": "2.1 Claude - Proposta de Valor", "type": "main", "index": 0 }]] },
+    "2.1 Claude - Proposta de Valor": { "main": [[{ "node": "Gate Head Mkt (proposta)", "type": "main", "index": 0 }]] },
+    "Gate Head Mkt (proposta)": { "main": [[{ "node": "Espera aprovacao proposta", "type": "main", "index": 0 }]] },
+    "Espera aprovacao proposta": {
+      "main": [[
+        { "node": "2.2 Claude - Pagina Vitrine", "type": "main", "index": 0 },
+        { "node": "2.2 Claude - Pagina Checkout", "type": "main", "index": 0 }
+      ]]
+    },
+    "2.2 Claude - Pagina Vitrine": { "main": [[{ "node": "2.3 Claude - Precificacao", "type": "main", "index": 0 }]] },
+    "2.2 Claude - Pagina Checkout": { "main": [[{ "node": "2.3 Claude - Precificacao", "type": "main", "index": 0 }]] },
+    "2.3 Claude - Precificacao": { "main": [[{ "node": "Gate Head Ops (pagina+preco)", "type": "main", "index": 0 }]] },
+    "Gate Head Ops (pagina+preco)": { "main": [[{ "node": "Espera aprovacao pagina", "type": "main", "index": 0 }]] },
+    "Espera aprovacao pagina": { "main": [[{ "node": "2.4 Claude - Funil", "type": "main", "index": 0 }]] },
+    "2.4 Claude - Funil": { "main": [[{ "node": "2.5 Claude - Coerencia", "type": "main", "index": 0 }]] },
+    "2.5 Claude - Coerencia": { "main": [[{ "node": "Coerencia >= 80?", "type": "main", "index": 0 }]] },
+    "Coerencia >= 80?": {
+      "main": [
+        [{ "node": "Shopify - Publicar", "type": "main", "index": 0 }],
+        [{ "node": "2.5 Claude - Coerencia", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["fase-2", "hipotese"],
+  "versionId": "1"
+}

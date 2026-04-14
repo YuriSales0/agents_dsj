@@ -1,0 +1,246 @@
+{
+  "name": "Teste - Fase 3",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "teste-start",
+        "responseMode": "lastNode"
+      },
+      "id": "webhook-start",
+      "name": "Webhook Start (gate aberto)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/store-gate/check",
+        "method": "GET"
+      },
+      "id": "check-gate",
+      "name": "Check Gate da Loja",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "all-approved",
+              "leftValue": "={{ $json.all_approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-gate-open",
+      "name": "Gate totalmente aprovado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 400]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 6000, messages: [{ role: 'user', content: $json.prompt_criativos }] } }}"
+      },
+      "id": "claude-criativos",
+      "name": "3.1 Claude - Criativos (15 variacoes)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [860, 320]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/approval",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { flow: 'teste', decision_key: 'criativos', role_required: 'head_mkt', product: $json.product, ai_output: $json } }}"
+      },
+      "id": "approval-criativos",
+      "name": "Gate Head Mkt (criativos)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1080, 320]
+    },
+    {
+      "parameters": { "resume": "webhook", "options": {} },
+      "id": "wait-criativos",
+      "name": "Espera aprovacao criativos",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1300, 320],
+      "webhookId": "await-criativos"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/act_{{ $env.META_AD_ACCOUNT_ID }}/campaigns",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { name: 'TEST_' + $json.product + '_' + $now.toFormat('yyyyMMdd'), objective: 'OUTCOME_SALES', status: 'PAUSED' } }}"
+      },
+      "id": "meta-campaign",
+      "name": "3.2 Meta - Criar Campanha",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1520, 320]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/act_{{ $env.META_AD_ACCOUNT_ID }}/adsets",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { campaign_id: $json.id, daily_budget: $json.budget_cents, bid_strategy: 'LOWEST_COST_WITHOUT_CAP', targeting: $json.targeting, status: 'PAUSED' } }}"
+      },
+      "id": "meta-adsets",
+      "name": "3.2 Meta - Criar Ad Sets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1740, 320]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/act_{{ $env.META_AD_ACCOUNT_ID }}/ads",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { adset_id: $json.adset_id, creative: $json.creative, status: 'ACTIVE' } }}"
+      },
+      "id": "meta-ads",
+      "name": "3.2 Meta - Criar Ads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1960, 320]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] }
+      },
+      "id": "cron-diagnostico",
+      "name": "Cron 6h (diagnostico)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [200, 700]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/financial/kpis",
+        "method": "GET"
+      },
+      "id": "fetch-kpis",
+      "name": "Buscar KPIs (MSync+Meta)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 700]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" },
+            { "name": "x-api-key", "value": "={{ $env.CLAUDE_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'claude-sonnet-4-6', max_tokens: 3000, messages: [{ role: 'user', content: $json.prompt_diagnostico }] } }}"
+      },
+      "id": "claude-diagnostico",
+      "name": "3.3 Claude - Diagnostico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [640, 700]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            { "outputKey": "ESCALAR", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.decisao }}", "rightValue": "ESCALAR", "operator": { "type": "string", "operation": "equals" } }] } },
+            { "outputKey": "TESTAR_MAIS", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.decisao }}", "rightValue": "TESTAR_MAIS", "operator": { "type": "string", "operation": "equals" } }] } },
+            { "outputKey": "DESESCALAR", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.decisao }}", "rightValue": "DESESCALAR", "operator": { "type": "string", "operation": "equals" } }] } },
+            { "outputKey": "PARAR", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.decisao }}", "rightValue": "PARAR", "operator": { "type": "string", "operation": "equals" } }] } }
+          ]
+        }
+      },
+      "id": "switch-decisao",
+      "name": "Switch decisao",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [860, 700]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.BACKEND_URL }}/api/decisions",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { decision_maker: 'agent_3_3', phase: 'teste', situation: 'diagnostico automatico', ai_suggestion: $json.acao_detalhada, human_decision: 'pendente', agreed: false, category: 'diagnostic', metrics_before: $json.metricas } }}"
+      },
+      "id": "save-decision",
+      "name": "Salvar decisao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1080, 700]
+    }
+  ],
+  "connections": {
+    "Webhook Start (gate aberto)": { "main": [[{ "node": "Check Gate da Loja", "type": "main", "index": 0 }]] },
+    "Check Gate da Loja": { "main": [[{ "node": "Gate totalmente aprovado?", "type": "main", "index": 0 }]] },
+    "Gate totalmente aprovado?": {
+      "main": [
+        [{ "node": "3.1 Claude - Criativos (15 variacoes)", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "3.1 Claude - Criativos (15 variacoes)": { "main": [[{ "node": "Gate Head Mkt (criativos)", "type": "main", "index": 0 }]] },
+    "Gate Head Mkt (criativos)": { "main": [[{ "node": "Espera aprovacao criativos", "type": "main", "index": 0 }]] },
+    "Espera aprovacao criativos": { "main": [[{ "node": "3.2 Meta - Criar Campanha", "type": "main", "index": 0 }]] },
+    "3.2 Meta - Criar Campanha": { "main": [[{ "node": "3.2 Meta - Criar Ad Sets", "type": "main", "index": 0 }]] },
+    "3.2 Meta - Criar Ad Sets": { "main": [[{ "node": "3.2 Meta - Criar Ads", "type": "main", "index": 0 }]] },
+    "Cron 6h (diagnostico)": { "main": [[{ "node": "Buscar KPIs (MSync+Meta)", "type": "main", "index": 0 }]] },
+    "Buscar KPIs (MSync+Meta)": { "main": [[{ "node": "3.3 Claude - Diagnostico", "type": "main", "index": 0 }]] },
+    "3.3 Claude - Diagnostico": { "main": [[{ "node": "Switch decisao", "type": "main", "index": 0 }]] },
+    "Switch decisao": {
+      "main": [
+        [{ "node": "Salvar decisao", "type": "main", "index": 0 }],
+        [{ "node": "Salvar decisao", "type": "main", "index": 0 }],
+        [{ "node": "Salvar decisao", "type": "main", "index": 0 }],
+        [{ "node": "Salvar decisao", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["fase-3", "teste"],
+  "versionId": "1"
+}

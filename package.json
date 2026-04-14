@@ -1,0 +1,31 @@
+{
+  "name": "agents-dsj",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Operacao AI-First E-Commerce - monorepo",
+  "type": "module",
+  "workspaces": [
+    "database",
+    "backend",
+    "dashboard"
+  ],
+  "scripts": {
+    "dev:backend": "npm -w backend run dev",
+    "dev:dashboard": "npm -w dashboard run dev",
+    "build:backend": "npm -w backend run build",
+    "build:dashboard": "npm -w dashboard run build",
+    "db:migrate": "npm -w database run migrate",
+    "db:seed": "npm -w database run seed",
+    "db:reset": "npm -w database run reset",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f postgres"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.0",
+    "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
